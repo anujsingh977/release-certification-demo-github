@@ -1,10 +1,9 @@
 release: 2.4.0-rc1
 previous_stable: 2.3.5
-commit: replace-after-upload
+commit: 775080025d36d0f889440ddc47e2efbdbbe2edd0
 candidate_branch: release/2.4.0
 target: staging
 build_image: release-certification-demo:2.4.0-rc1
 acceptance_document: Google Drive/Release Scope and Acceptance Criteria.docx
 rollback_time_limit_minutes: 30
 required_approvals: [Engineering, QA, Database, Operations, Business]
-
