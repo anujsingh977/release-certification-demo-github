@@ -1,0 +1,9 @@
+{
+  "info": { "name": "Release Demo Staging", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json" },
+  "item": [
+    { "name": "Health", "request": { "method": "GET", "url": "{{baseUrl}}/health" } },
+    { "name": "Active customers", "request": { "method": "GET", "url": "{{baseUrl}}/customers?status=ACTIVE" } },
+    { "name": "Integration health", "request": { "method": "GET", "url": "{{baseUrl}}/integrations/health" } },
+    { "name": "Create order", "request": { "method": "POST", "header": [{"key":"Content-Type","value":"application/json"}], "body": {"mode":"raw","raw":"{\"customerId\":\"C1001\",\"symbol\":\"DEMO\",\"quantity\":10}"}, "url": "{{baseUrl}}/orders" } }
+  ]
+}

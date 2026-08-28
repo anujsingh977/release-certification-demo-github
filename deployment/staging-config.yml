@@ -1,0 +1,18 @@
+environment: staging
+application:
+  image: release-certification-demo:2.4.0-rc1
+  replicas: 1
+  port: 8080
+database:
+  engine: microsoft-sql-server
+  edition: developer
+  target_schema_version: 3
+integrations:
+  sap:
+    base_url_env: SAP_API_URL
+    token_env: SAP_API_TOKEN
+    required: true
+controls:
+  production_access: prohibited
+  synthetic_data_only: true
+

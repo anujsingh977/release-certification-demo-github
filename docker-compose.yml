@@ -1,0 +1,29 @@
+services:
+  app:
+    build: .
+    environment:
+      PORT: 8080
+      APP_VERSION: 2.4.0-rc1
+      ENVIRONMENT: staging
+      SAP_API_URL: ${SAP_API_URL:-}
+      SAP_API_TOKEN: ${SAP_API_TOKEN:-synthetic-token-only}
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${DB_PASSWORD:-Disposable_CI_Only_2026!}
+    ports:
+      - "14333:1433"
+    volumes:
+      - release_demo_sql:/var/opt/mssql
+      - .:/work:ro
+volumes:
+  release_demo_sql:
