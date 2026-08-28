@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main]
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
@@ -10,9 +11,82 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
-      - run: docker build -t release-certification-demo:2.4.0-rc1 .
-      - run: npm test
-      - run: npm run test:regression
-      - run: npm run test:integration
+      - name: Build RC image
+        run: docker build -t release-certification-demo:2.4.0-rc1 .
+      - name: Unit tests
+        if: always()
+        run: npm test
+      - name: Regression tests
+        if: always()
+        run: npm run test:regression
+      - name: Integration tests
+        if: always()
+        run: npm run test:integration
         env:
           SAP_API_URL: ""
+
+  staging-rehearsal:
+    needs: build-and-test
+    if: always()
+    runs-on: ubuntu-latest
+    env:
+      ENVIRONMENT: staging
+      SAP_API_URL: ""
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate ephemeral SQL credential
+        shell: bash
+        run: |
+          openssl rand -hex 24 | {
+            read random_value
+            password="Aa1!$random_value"
+            echo "::add-mask::$password"
+            echo "DB_PASSWORD=$password" >> "$GITHUB_ENV"
+          }
+      - name: Deploy disposable staging
+        run: ./scripts/deploy-staging.sh
+      - name: Wait for SQL Server
+        run: |
+          for attempt in {1..60}; do
+            if docker compose exec -T db /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$DB_PASSWORD" -Q "SELECT 1" >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+      - name: Apply realistic migration
+        if: always()
+        run: |
+          SECONDS=0
+          ./scripts/migrate.sh
+          echo "migration_elapsed_seconds=$SECONDS"
+      - name: Validate migrated data
+        if: always()
+        run: |
+          ./scripts/validate-migration.sh
+          docker compose exec -T db /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$DB_PASSWORD" -b -Q "USE ReleaseDemo; IF EXISTS (SELECT 1 FROM dbo.Orders WHERE ExternalReference IS NULL) THROW 50000, 'Missing external references after migration', 1;"
+      - name: Staging API smoke and integration health
+        if: always()
+        run: |
+          curl --retry 20 --retry-delay 2 --retry-connrefused -fsS http://localhost:8080/health
+          echo
+          curl -fsS http://localhost:8080/integrations/health
+          echo
+      - name: Rehearse rollback
+        if: always()
+        env:
+          CONFIRM_ROLLBACK: "YES"
+        run: |
+          SECONDS=0
+          set +e
+          ./scripts/rollback.sh
+          rollback_status=$?
+          set -e
+          echo "rollback_elapsed_seconds=$SECONDS"
+          exit "$rollback_status"
+      - name: Validate rollback state
+        if: always()
+        run: docker compose exec -T db /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$DB_PASSWORD" -b -i /work/database/validation/post_rollback_checks.sql
+      - name: Tear down disposable staging
+        if: always()
+        run: docker compose down -v
